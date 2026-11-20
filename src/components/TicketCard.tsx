@@ -4,6 +4,7 @@ import { Building2, User, Paperclip, Phone } from 'lucide-react-native';
 import { Ticket } from '../types/ticket';
 import { PriorityBadge } from './PriorityBadge';
 import { StatusBadge } from './StatusBadge';
+import { SyncStatusBadge } from './SyncStatusBadge';
 
 interface TicketCardProps {
   ticket: Ticket;
@@ -24,6 +25,10 @@ export const TicketCard: React.FC<TicketCardProps> = ({ ticket, onPress }) => {
           <View style={styles.versionTag}>
             <Text style={styles.versionText}>v{ticket.version}</Text>
           </View>
+          <SyncStatusBadge
+            syncedFirestore={ticket.syncedFirestore}
+            pendingAction={ticket.pendingAction}
+          />
         </View>
 
         <View style={styles.badgeRow}>

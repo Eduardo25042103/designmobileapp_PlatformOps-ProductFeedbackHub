@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { ApiResponse } from '../types/auth';
 import { ClientSaas } from '../types/client';
+import { cacheClientsSqlite, getCachedClientsSqlite } from '../database/sqlite';
 
 const MOCK_CLIENTS: ClientSaas[] = [
   {
@@ -123,7 +124,7 @@ export const clientsApi = {
       const response = await apiClient.get<ApiResponse<any[]>>('/clients');
       const raw = response.data?.data || response.data;
       if (Array.isArray(raw) && raw.length > 0) {
-        return raw.map((c) => ({
+        const mapped: ClientSaas[] = raw.map((c) => ({
           id: c.id,
           ruc: c.ruc,
           razonSocial: c.razonSocial,
@@ -151,9 +152,15 @@ export const clientsApi = {
               }))
             : [],
         }));
+        // Guardar copia en caché local SQLite para uso sin conexión
+        cacheClientsSqlite(mapped).catch(() => {});
+        return mapped;
       }
-      return MOCK_CLIENTS;
+      const cached = await getCachedClientsSqlite().catch(() => []);
+      return cached.length > 0 ? cached : MOCK_CLIENTS;
     } catch {
+      const cached = await getCachedClientsSqlite().catch(() => []);
+      if (cached.length > 0) return cached;
       return MOCK_CLIENTS;
     }
   },

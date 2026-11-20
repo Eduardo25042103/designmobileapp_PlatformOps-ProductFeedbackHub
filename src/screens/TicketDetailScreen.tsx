@@ -14,12 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ArrowLeft, ArrowRight, Paperclip, Phone, RefreshCw, Trash2, TriangleAlert, Zap } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Cloud, Paperclip, Phone, RefreshCw, Trash2, TriangleAlert, Zap } from 'lucide-react-native';
 import { AppStackParamList } from '../types/navigation';
 import { Ticket, TicketStatus } from '../types/ticket';
 import { useTickets } from '../context/TicketContext';
+import { useNetwork } from '../context/NetworkContext';
 import { PriorityBadge } from '../components/PriorityBadge';
 import { StatusBadge } from '../components/StatusBadge';
+import { SyncStatusBadge } from '../components/SyncStatusBadge';
 import { Button } from '../components/Button';
 
 type TicketDetailRouteProp = RouteProp<AppStackParamList, 'TicketDetail'>;
@@ -36,7 +38,10 @@ export const TicketDetailScreen: React.FC = () => {
     deleteTicket,
     simulateExternalConflict,
     refreshTickets,
+    syncSingleTicket,
+    syncing,
   } = useTickets();
+  const { isOffline } = useNetwork();
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
@@ -158,7 +163,11 @@ export const TicketDetailScreen: React.FC = () => {
           <Text style={styles.backButtonText}>Volver</Text>
         </TouchableOpacity>
 
-        <View style={styles.headerRight}>
+        <View style={[styles.headerRight, { gap: 8 }]}>
+          <SyncStatusBadge
+            syncedFirestore={ticket.syncedFirestore}
+            pendingAction={ticket.pendingAction}
+          />
           <View style={styles.versionBadge}>
             <Text style={styles.versionBadgeText}>Versión: v{ticket.version}</Text>
           </View>
@@ -218,25 +227,32 @@ export const TicketDetailScreen: React.FC = () => {
           )}
         </View>
 
-        {/* Attachments Section (S3 Preview) */}
+        {/* Attachments Section (Firestore Base64 / S3 Preview) */}
         {ticket.adjuntos.length > 0 && (
           <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>CAPTURA ADJUNTA (Amazon S3)</Text>
+            <Text style={styles.sectionTitle}>
+              {(ticket.adjuntos[0].base64DataUri || ticket.adjuntos[0].url?.startsWith('data:image'))
+                ? 'EVIDENCIA ADJUNTA (FIREBASE FIRESTORE • BASE64)'
+                : 'CAPTURA ADJUNTA (AMAZON S3)'}
+            </Text>
             <View style={styles.attachmentBox}>
               <Image
-                source={{ uri: ticket.adjuntos[0].url }}
+                source={{ uri: ticket.adjuntos[0].base64DataUri || ticket.adjuntos[0].url }}
                 style={styles.attachmentImage}
                 resizeMode="cover"
               />
               <View style={styles.attachmentFooter}>
                 <View style={styles.attachmentNameRow}>
                   <Paperclip size={13} color="#94A3B8" />
-                  <Text style={styles.attachmentName}>
+                  <Text style={styles.attachmentName} numberOfLines={1}>
                     {ticket.adjuntos[0].nombreArchivo}
                   </Text>
                 </View>
                 <Text style={styles.attachmentSize}>
-                  {(ticket.adjuntos[0].tamanoBytes / 1024).toFixed(0)} KB • URL Prefirmada
+                  {Math.max(1, Math.round((ticket.adjuntos[0].tamanoBytes || 0) / 1024))} KB •{' '}
+                  {(ticket.adjuntos[0].base64DataUri || ticket.adjuntos[0].url?.startsWith('data:image'))
+                    ? 'Base64 Comprimido'
+                    : 'URL Prefirmada'}
                 </Text>
               </View>
             </View>
@@ -291,6 +307,29 @@ export const TicketDetailScreen: React.FC = () => {
             loading={saving}
             style={{ marginTop: 12 }}
           />
+
+          {/* Sincronización manual a Firestore si quedó pendiente offline */}
+          {(!ticket.syncedFirestore || (ticket.pendingAction && ticket.pendingAction !== 'NONE')) && (
+            <Button
+              title={
+                isOffline
+                  ? 'Pendiente de red (SQLite Local)'
+                  : 'Sincronizar Ticket con Firestore'
+              }
+              variant="secondary"
+              icon={<Cloud size={15} color="#34D399" />}
+              disabled={isOffline}
+              loading={syncing}
+              onPress={async () => {
+                const ok = await syncSingleTicket(ticket.localUuid || ticket.id);
+                if (ok) {
+                  fetchTicket();
+                  Alert.alert('Sincronizado', 'Ticket y evidencia Base64 replicados en Cloud Firestore.');
+                }
+              }}
+              style={{ marginTop: 10 }}
+            />
+          )}
 
           {/* Delete Action (CRUD: Eliminar con Confirmación) */}
           <Button

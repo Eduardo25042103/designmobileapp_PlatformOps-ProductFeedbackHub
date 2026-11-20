@@ -11,4 +11,5 @@ export type AppStackParamList = {
   Clients: undefined;
   Feedback: undefined;
   Announcements: undefined;
+  Profile: undefined;
 };

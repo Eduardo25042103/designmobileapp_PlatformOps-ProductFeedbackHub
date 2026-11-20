@@ -31,7 +31,9 @@ export interface User {
   rolCodigo?: string;
   rolNombre?: string;
   rol?: string;
+  firebaseUid?: string;
   cognitoSub?: string;
+  authProvider?: 'firebase' | 'offline_cache';
   isActive?: boolean;
   ultimoLogin?: string;
   permisos?: string[];

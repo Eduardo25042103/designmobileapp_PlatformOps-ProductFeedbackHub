@@ -28,6 +28,7 @@ import { AppStackParamList } from '../types/navigation';
 import { Ticket, TicketPriority, TicketStatus } from '../types/ticket';
 import { useTickets } from '../context/TicketContext';
 import { TicketCard } from '../components/TicketCard';
+import { ConnectionBanner } from '../components/ConnectionBanner';
 
 type TicketListNavigationProp = NativeStackNavigationProp<AppStackParamList, 'TicketList'>;
 
@@ -103,6 +104,9 @@ export const TicketListScreen: React.FC = () => {
           <Text style={styles.backButtonText}>Inicio</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Online/Offline & SQLite Sync Banner */}
+      <ConnectionBanner />
 
       {/* Search Input */}
       <View style={styles.searchContainer}>

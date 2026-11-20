@@ -90,7 +90,9 @@ export const LoginScreen: React.FC = () => {
                 <Radio color="#818CF8" size={26} />
               </View>
               <Text style={styles.systemTitle}>PlatformOps Hub</Text>
-              <Text style={styles.systemSubtitle}>TuNegocio.pe • Portal de Operaciones</Text>
+              <Text style={styles.systemSubtitle}>
+                TuNegocio.pe • Firebase Auth + SQLite + Firestore
+              </Text>
             </View>
 
             {/* Login Card */}

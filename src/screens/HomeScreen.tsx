@@ -22,10 +22,13 @@ import {
   LogOut,
   ChevronRight,
   ShieldAlert,
+  Database,
 } from 'lucide-react-native';
 import { AppStackParamList } from '../types/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useTickets } from '../context/TicketContext';
+import { useNetwork } from '../context/NetworkContext';
+import { ConnectionBanner } from '../components/ConnectionBanner';
 import { announcementsApi } from '../api/announcementsApi';
 import { operationsApi } from '../api/operationsApi';
 import { ComunicadoSistema } from '../types/announcements';
@@ -34,9 +37,10 @@ type HomeNavProp = NativeStackNavigationProp<AppStackParamList, 'Home'>;
 
 export const HomeScreen: React.FC = () => {
   const { user, logout } = useAuth();
+  const { isOffline } = useNetwork();
   const navigation = useNavigation<HomeNavProp>();
   const [pulse] = useState(new Animated.Value(1));
-  const { tickets, refreshTickets, refreshing, lastUpdated } = useTickets();
+  const { tickets, refreshTickets, refreshing, lastUpdated, syncStats, syncNow } = useTickets();
   const [activeAlert, setActiveAlert] = useState<ComunicadoSistema | null>(null);
   const [slaRate, setSlaRate] = useState<number>(96.4);
 
@@ -122,7 +126,11 @@ export const HomeScreen: React.FC = () => {
       >
         {/* User Identity & Logout Header */}
         <View style={styles.topBar}>
-          <View style={styles.userInfo}>
+          <TouchableOpacity
+            style={styles.userInfo}
+            onPress={() => navigation.navigate('Profile')}
+            activeOpacity={0.75}
+          >
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
                 {user?.nombre ? user.nombre.charAt(0).toUpperCase() : 'U'}
@@ -148,7 +156,7 @@ export const HomeScreen: React.FC = () => {
                 </Text>
               </View>
             </View>
-          </View>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.logoutButton}
@@ -160,15 +168,29 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         {/* Live Connectivity Banner */}
-        <View style={styles.cloudCard}>
+        <TouchableOpacity
+          style={styles.cloudCard}
+          onPress={() => (isOffline ? navigation.navigate('Profile') : syncNow())}
+          activeOpacity={0.85}
+        >
           <View style={styles.cloudStatusRow}>
-            <Animated.View style={[styles.pulseDot, { opacity: pulse }]} />
-            <Text style={styles.cloudTitle}>SISTEMA EN LÍNEA</Text>
+            <Animated.View
+              style={[
+                styles.pulseDot,
+                { opacity: pulse, backgroundColor: isOffline ? '#F59E0B' : '#10B981' },
+              ]}
+            />
+            <Text style={styles.cloudTitle}>
+              {isOffline
+                ? 'MODO OFFLINE (SQLITE ACTIVO)'
+                : 'SISTEMA EN LÍNEA • FIREBASE + AWS'}
+            </Text>
           </View>
           <Text style={styles.cloudSub}>
-            Conexión activa • Sincronizado a las {lastUpdated}
+            SQLite: {syncStats.totalLocal} • Firestore: {syncStats.syncedFirestore} • Pendientes:{' '}
+            {syncStats.pendingSync} • {lastUpdated}
           </Text>
-        </View>
+        </TouchableOpacity>
 
         {/* Active Announcement / Maintenance Alert */}
         {activeAlert && (
@@ -316,6 +338,24 @@ export const HomeScreen: React.FC = () => {
               <Text style={styles.menuTitle}>Avisos & Estado</Text>
               <Text style={styles.menuDesc}>
                 Comunicados oficiales, novedades y estado del servicio
+              </Text>
+            </View>
+            <ChevronRight size={18} color="#475569" />
+          </TouchableOpacity>
+
+          {/* 6. Perfil & Sincronización SQLite / Firestore */}
+          <TouchableOpacity
+            style={styles.menuCard}
+            onPress={() => navigation.navigate('Profile')}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
+              <Database size={20} color="#FBBF24" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuTitle}>Perfil & Sincronización</Text>
+              <Text style={styles.menuDesc}>
+                Firebase Auth, estado de SQLite, Firestore e imágenes Base64
               </Text>
             </View>
             <ChevronRight size={18} color="#475569" />

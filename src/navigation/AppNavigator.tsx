@@ -8,6 +8,7 @@ import { TicketFormScreen } from '../screens/TicketFormScreen';
 import { ClientsScreen } from '../screens/ClientsScreen';
 import { FeedbackScreen } from '../screens/FeedbackScreen';
 import { AnnouncementsScreen } from '../screens/AnnouncementsScreen';
+import { ProfileScreen } from '../screens/ProfileScreen';
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
@@ -28,6 +29,7 @@ export const AppNavigator: React.FC = () => {
       <Stack.Screen name="Clients" component={ClientsScreen} />
       <Stack.Screen name="Feedback" component={FeedbackScreen} />
       <Stack.Screen name="Announcements" component={AnnouncementsScreen} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
     </Stack.Navigator>
   );
 };

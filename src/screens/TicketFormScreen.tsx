@@ -21,15 +21,17 @@ import * as ImagePicker from 'expo-image-picker';
 import { AppStackParamList } from '../types/navigation';
 import { TicketCategory, TicketPriority } from '../types/ticket';
 import { ClientSaas } from '../types/client';
-import { ticketsApi } from '../api/ticketsApi';
 import { clientsApi } from '../api/clientsApi';
 import { useTickets } from '../context/TicketContext';
+import { useNetwork } from '../context/NetworkContext';
 import { Button } from '../components/Button';
+import { compressImageToBase64, CompressedImageResult } from '../utils/imageUtils';
 import {
   ArrowLeft,
   Building2,
   Camera,
   Database,
+  Image as ImageIcon,
   Lock,
   LucideIcon,
   Paperclip,
@@ -60,6 +62,7 @@ const PRIORITIES: { id: TicketPriority; label: string; color: string; desc: stri
 export const TicketFormScreen: React.FC = () => {
   const navigation = useNavigation<TicketFormNavProp>();
   const { createTicket } = useTickets();
+  const { isOffline } = useNetwork();
 
   const [titulo, setTitulo] = useState('');
   const [telefono, setTelefono] = useState('+51 987 654 321');
@@ -67,13 +70,13 @@ export const TicketFormScreen: React.FC = () => {
   const [prioridad, setPrioridad] = useState<TicketPriority>('P1');
   const [descripcion, setDescripcion] = useState('');
 
-  // Clientes SaaS dinámicos desde Amazon RDS
+  // Clientes SaaS dinámicos (Backend REST + caché SQLite)
   const [clients, setClients] = useState<ClientSaas[]>([]);
   const [selectedClientIndex, setSelectedClientIndex] = useState(0);
 
-  // Multimedia (Amazon S3 Presigned URL)
-  const [selectedImage, setSelectedImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
-  const [uploadingS3, setUploadingS3] = useState(false);
+  // Multimedia comprimida a Base64 liviano (SQLite + Cloud Firestore)
+  const [compressedImage, setCompressedImage] = useState<CompressedImageResult | null>(null);
+  const [compressingImage, setCompressingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -87,6 +90,18 @@ export const TicketFormScreen: React.FC = () => {
     };
     loadClients();
   }, []);
+
+  const processSelectedAsset = async (asset: ImagePicker.ImagePickerAsset) => {
+    setCompressingImage(true);
+    try {
+      const compressed = await compressImageToBase64(asset.uri, asset.fileName);
+      setCompressedImage(compressed);
+    } catch (e: any) {
+      Alert.alert('Error al procesar imagen', e?.message || 'No se pudo redimensionar la imagen.');
+    } finally {
+      setCompressingImage(false);
+    }
+  };
 
   const handlePickImage = async () => {
     try {
@@ -102,14 +117,39 @@ export const TicketFormScreen: React.FC = () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
-        quality: 0.8,
+        quality: 0.7,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setSelectedImage(result.assets[0]);
+        await processSelectedAsset(result.assets[0]);
       }
     } catch (e: any) {
       Alert.alert('Error', 'No se pudo abrir la galería: ' + e.message);
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permiso Requerido',
+          'Se requiere acceso a la cámara para fotografiar la evidencia técnica.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.7,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        await processSelectedAsset(result.assets[0]);
+      }
+    } catch (e: any) {
+      Alert.alert('Error', 'No se pudo abrir la cámara: ' + e.message);
     }
   };
 
@@ -128,39 +168,15 @@ export const TicketFormScreen: React.FC = () => {
     }
 
     setSubmitting(true);
-    let s3AttachmentUrl: string | undefined = undefined;
-    let s3AttachmentName: string | undefined = undefined;
-    let s3AttachmentSize: number | undefined = undefined;
-    let s3KeyCreated: string | undefined = undefined;
 
     try {
-      // 1. Si seleccionó imagen, ejecutar flujo S3 con Presigned URL
-      if (selectedImage) {
-        setUploadingS3(true);
-        const fileName = selectedImage.fileName || `screenshot_${Date.now()}.jpg`;
-        const mimeType = selectedImage.mimeType || 'image/jpeg';
-
-        const { uploadUrl, fileKey } = await ticketsApi.getPresignedUploadUrl(
-          fileName,
-          mimeType
-        );
-
-        await ticketsApi.uploadFileToS3(uploadUrl, selectedImage.uri, mimeType);
-
-        s3AttachmentUrl = selectedImage.uri;
-        s3AttachmentName = fileName;
-        s3AttachmentSize = selectedImage.fileSize || 180000;
-        s3KeyCreated = fileKey;
-        setUploadingS3(false);
-      }
-
-      // 2. Registra el ticket en AWS
       const currentClient = clients[selectedClientIndex] || {
         id: 1,
         nombreComercial: 'Acme Logistics SaaS',
         planNombre: 'Plan Enterprise',
       };
 
+      // Guarda en SQLite inmediatamente + sincroniza a Firestore (con imagen Base64) y Backend REST
       const newTicket = await createTicket({
         clienteId: currentClient.id,
         titulo: titulo.trim(),
@@ -170,17 +186,22 @@ export const TicketFormScreen: React.FC = () => {
         prioridad,
         clienteNombre: currentClient.nombreComercial,
         clientePlan: currentClient.planNombre,
-        adjuntoUrl: s3AttachmentUrl,
-        adjuntoNombre: s3AttachmentName,
-        adjuntoBytes: s3AttachmentSize,
-        s3Key: s3KeyCreated,
+        adjuntoBase64: compressedImage?.base64DataUri,
+        adjuntoUrl: compressedImage?.base64DataUri,
+        adjuntoNombre: compressedImage?.fileName,
+        adjuntoBytes: compressedImage?.tamanoBytes,
       });
 
       Alert.alert(
-        '¡Incidencia Creada con Éxito!',
-        `Se ha registrado la incidencia ${newTicket.codigo} con prioridad ${newTicket.prioridad}.\n\n` +
-          (selectedImage ? '• Captura adjunta guardada exitosamente.\n' : '') +
-          '• Se ha notificado al equipo de soporte para su atención.',
+        '¡Incidencia Registrada!',
+        `Ticket ${newTicket.codigo} (${newTicket.prioridad}) guardado correctamente.\n\n` +
+          `• Persistencia local SQLite: Guardado\n` +
+          `• Cloud Firestore: ${
+            newTicket.syncedFirestore ? 'Sincronizado ✓' : 'En cola offline (se subirá al reconectar)'
+          }\n` +
+          (compressedImage
+            ? `• Evidencia Base64 (${Math.round(compressedImage.tamanoBytes / 1024)} KB) adjunta.\n`
+            : ''),
         [
           {
             text: 'Ver en Bandeja',
@@ -192,7 +213,6 @@ export const TicketFormScreen: React.FC = () => {
       Alert.alert('Error', err.message || 'No fue posible crear la incidencia.');
     } finally {
       setSubmitting(false);
-      setUploadingS3(false);
     }
   };
 
@@ -328,33 +348,66 @@ export const TicketFormScreen: React.FC = () => {
               onChangeText={setDescripcion}
             />
 
-            {/* Evidencia Adjunta */}
-            <Text style={styles.label}>EVIDENCIA ADJUNTA (OPCIONAL)</Text>
-            {selectedImage ? (
+            {/* Evidencia Adjunta (Redimensionada y Comprimida a Base64 para Firestore/SQLite) */}
+            <Text style={styles.label}>EVIDENCIA ADJUNTA (BASE64 COMPRIMIDO → FIRESTORE)</Text>
+            {compressingImage ? (
+              <View style={styles.uploadBox}>
+                <ActivityIndicator size="small" color="#818CF8" />
+                <Text style={styles.uploadTitle}>Redimensionando y comprimiendo imagen...</Text>
+                <Text style={styles.uploadSub}>Optimizando peso a Base64 liviano para Firestore</Text>
+              </View>
+            ) : compressedImage ? (
               <View style={styles.imagePreviewBox}>
-                <Image source={{ uri: selectedImage.uri }} style={styles.imagePreview} />
+                <Image
+                  source={{ uri: compressedImage.base64DataUri }}
+                  style={styles.imagePreview}
+                />
+                <Text style={styles.compressedMetaText}>
+                  {compressedImage.width}×{compressedImage.height}px •{' '}
+                  {Math.max(1, Math.round(compressedImage.tamanoBytes / 1024))} KB • Base64 JPEG
+                </Text>
                 <TouchableOpacity
                   style={styles.removeImageBtn}
-                  onPress={() => setSelectedImage(null)}
+                  onPress={() => setCompressedImage(null)}
                 >
-                  <Text style={styles.removeImageText}>Cambiar Imagen</Text>
+                  <Text style={styles.removeImageText}>Quitar / Cambiar Imagen</Text>
                 </TouchableOpacity>
               </View>
             ) : (
-              <TouchableOpacity style={styles.uploadBox} onPress={handlePickImage}>
-                <Camera size={24} color="#818CF8" />
-                <Text style={styles.uploadTitle}>Seleccionar de Galería o Cámara</Text>
-                <Text style={styles.uploadSub}>
-                  Adjunta una captura del error o pantalla (Máx 10 MB)
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.uploadButtonsRow}>
+                <TouchableOpacity
+                  style={[styles.uploadBox, { flex: 1 }]}
+                  onPress={handleTakePhoto}
+                  activeOpacity={0.75}
+                >
+                  <Camera size={22} color="#818CF8" />
+                  <Text style={styles.uploadTitle}>Tomar Foto</Text>
+                  <Text style={styles.uploadSub}>Cámara nativa</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.uploadBox, { flex: 1 }]}
+                  onPress={handlePickImage}
+                  activeOpacity={0.75}
+                >
+                  <ImageIcon size={22} color="#10B981" />
+                  <Text style={styles.uploadTitle}>Galería</Text>
+                  <Text style={styles.uploadSub}>Auto-compresión Base64</Text>
+                </TouchableOpacity>
+              </View>
             )}
 
             {/* Botón de Envío */}
             <Button
-              title={uploadingS3 ? 'Subiendo imagen...' : 'Registrar Incidencia'}
+              title={
+                submitting
+                  ? 'Guardando en SQLite y Firestore...'
+                  : isOffline
+                  ? 'Guardar en SQLite (Offline)'
+                  : 'Registrar Incidencia (SQLite + Firestore)'
+              }
               onPress={handleSubmit}
-              loading={submitting || uploadingS3}
+              loading={submitting || compressingImage}
               style={{ marginTop: 24 }}
             />
           </ScrollView>
@@ -543,8 +596,18 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     resizeMode: 'cover',
   },
+  uploadButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  compressedMetaText: {
+    color: '#34D399',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 8,
+  },
   removeImageBtn: {
-    marginTop: 10,
+    marginTop: 6,
     paddingVertical: 4,
   },
   removeImageText: {

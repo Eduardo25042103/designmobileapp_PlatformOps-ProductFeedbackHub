@@ -20,6 +20,8 @@ export interface TicketAttachment {
   id: string | number;
   nombreArchivo: string;
   url: string;
+  base64DataUri?: string;
+  firestoreImageId?: string;
   tamanoBytes: number;
   mimeType: string;
   createdAt?: string;
@@ -74,6 +76,13 @@ export interface Ticket {
   adjuntos: TicketAttachment[];
   comentarios: TicketComment[];
   escalaciones?: TicketEscalation[];
+  // Metadatos de persistencia local (SQLite) y sincronización híbrida (Firestore + Backend REST)
+  localUuid?: string;
+  syncedFirestore?: boolean;
+  syncedBackend?: boolean;
+  pendingAction?: 'NONE' | 'CREATE' | 'UPDATE' | 'DELETE';
+  firestoreDocId?: string;
+  userUid?: string;
 }
 
 export interface UpdateTicketInput {
@@ -96,9 +105,12 @@ export interface CreateTicketInput {
   clienteNombre: string;
   clientePlan: string;
   adjuntoUrl?: string;
+  adjuntoBase64?: string;
   adjuntoNombre?: string;
   adjuntoBytes?: number;
   s3Key?: string;
+  reportadoPor?: string;
+  userUid?: string;
 }
 
 export interface PresignedUrlResponse {

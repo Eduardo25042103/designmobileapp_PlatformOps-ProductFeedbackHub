@@ -29,7 +29,15 @@
     },
     "plugins": [
       "expo-status-bar",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite seleccionar capturas o evidencias técnicas desde tu galería.",
+          "cameraPermission": "Permite fotografiar errores de pantalla o comprobantes con tu cámara."
+        }
+      ]
     ]
   }
 }
