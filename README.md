@@ -27,8 +27,8 @@ flowchart TD
         FS_Images[("🖼️ Firestore: evidencias_imagenes/{id}\nImágenes Base64 redimensionadas")]
     end
 
-    subgraph AWS ["☁️ Backend REST Existente (En paralelo)"]
-        REST["🌐 API Gateway + AWS Lambda (.NET)\n• /tickets (CRUD + Bloqueo Optimista 409)\n• /clients • /feedback • /announcements"]
+    subgraph AWS ["☁️ Servicios REST Externos (AWS API Gateway + Lambda)"]
+        REST["🌐 API REST HTTPS (/api/v1)\n• GET /catalogs/departamentos\n• GET /clients  •  GET /announcements"]
     end
 
     UI --> FBAuth
@@ -40,7 +40,6 @@ flowchart TD
     SQLite <--> Sync
     Sync <--> FS_Tickets
     Sync --> FS_Images
-    Sync <--> REST
     UI <--> REST
 ```
 
@@ -48,11 +47,11 @@ flowchart TD
 
 ## ✅ 2. Funcionalidades Clave
 
-- **Autenticación con Firebase (`Firebase Authentication`):** Reemplaza el flujo anterior de Cognito por `signInWithEmailAndPassword`, `createUserWithEmailAndPassword`, `onAuthStateChanged` con persistencia nativa en `AsyncStorage` y almacenamiento del perfil extendido en Firestore (`usuarios/{uid}`).
-- **Persistencia Local con SQLite (`expo-sqlite`):** Todos los tickets (creados, editados o cacheados del backend) y clientes SaaS se guardan en `opshub_local.db`. La app funciona sin conexión a internet y recupera la información al reiniciarse.
+- **Autenticación con Firebase (`Firebase Authentication`):** Reemplaza el flujo anterior de Cognito por `signInWithEmailAndPassword`, `createUserWithEmailAndPassword`, `onAuthStateChanged` con persistencia nativa en `AsyncStorage` y almacenamiento del perfil real en Firestore (`usuarios/{uid}`).
+- **Persistencia Local con SQLite (`expo-sqlite`):** Todos los tickets (creados y editados offline) y el caché de clientes SaaS se guardan en `opshub_local.db`. La app funciona sin conexión a internet y recupera la información al reiniciarse.
 - **Sincronización con Cloud Firestore (sin duplicados):** Cada ticket se identifica por un `localUuid` determinístico usado como Document ID en `tickets_sync/{localUuid}` (`setDoc(..., { merge: true })`). Al detectarse retorno de internet (`NetInfo`), se sincronizan automáticamente los registros pendientes.
 - **Imágenes en Firebase mediante Base64 Redimensionado (`expo-image-manipulator`):** Las fotos tomadas con cámara o elegidas de galería se redimensionan automáticamente (ancho máx. 720px, JPEG 45%, con recompresión adaptativa si supera ~280 KB) para guardarlas de forma liviana en SQLite y en la colección `evidencias_imagenes` de Firestore (compatible 100% con el plan gratuito **Spark** de Firebase).
-- **Backend REST AWS en paralelo:** Mantiene activos todos los módulos de PlatformOps Hub (`ticketsApi`, `clientsApi`, `feedbackApi`, `announcementsApi`, `operationsApi`) y el control de concurrencia optimista (HTTP 409).
+- **Consumo de Servicios REST (AWS API Gateway / Lambda):** Consume en vivo el catálogo de departamentos (`/catalogs/departamentos`), el directorio de clientes SaaS (`/clients`, con caché offline SQLite) y los comunicados del sistema (`/announcements`).
 
 ---
 
