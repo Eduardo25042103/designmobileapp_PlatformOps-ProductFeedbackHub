@@ -129,3 +129,16 @@ npx eas build -p android --profile preview
 ```
 
 Al terminar la compilación, EAS generará un enlace directo y código QR para descargar e instalar el `.apk` en cualquier dispositivo Android físico.
+
+---
+
+## 👥 6. Equipo de Desarrollo y Datos Académicos
+
+- **Institución:** Instituto de Educación Superior IDAT — Escuela de Tecnología
+- **Unidad Didáctica:** Desarrollo de Aplicaciones Móviles 1 (Evaluación Final)
+- **Docente:** Hinostroza Macavilca, Albin Anthony
+- **Integrantes:**
+  - Cahuana Ccallocunto, Aldair Santos (`SL70869993`)
+  - Monroy Gutierrez, Henry Raul (`SV45340722`)
+  - Morales Quiroga, Josue David (`VV60962824`)
+  - Sánchez Peña, Eduardo Enrique (`IV73197168`)
