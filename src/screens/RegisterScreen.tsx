@@ -62,11 +62,11 @@ export const RegisterScreen: React.FC = () => {
     defaultValues: {
       nombre: '',
       apellido: '',
-      telefono: '+51 987 654 321',
+      telefono: '',
       email: '',
       password: '',
       confirmPassword: '',
-      departamentoId: 2,
+      departamentoId: 1,
     },
   });
 
@@ -77,28 +77,34 @@ export const RegisterScreen: React.FC = () => {
       try {
         const list = await authApi.getDepartmentsCatalog();
         setDepartments(list);
+        if (list.length > 0) {
+          setValue('departamentoId', list[0].id);
+        }
       } finally {
         setLoadingDeptos(false);
       }
     };
     fetchDeptos();
-  }, []);
+  }, [setValue]);
 
   const onSubmit = async (data: RegisterFormData) => {
     setLoading(true);
     try {
+      const selectedDept = departments.find((d) => d.id === data.departamentoId);
       await registerUser({
-        nombre: data.nombre,
-        apellido: data.apellido,
-        telefono: data.telefono,
-        email: data.email,
+        nombre: data.nombre.trim(),
+        apellido: data.apellido.trim(),
+        telefono: data.telefono.trim(),
+        email: data.email.trim(),
         password: data.password,
-        departamento: String(data.departamentoId),
+        departamento: selectedDept?.codigo || String(data.departamentoId),
         departamentoId: data.departamentoId,
+        departamentoCodigo: selectedDept?.codigo,
+        departamentoNombre: selectedDept?.nombre,
       });
       Alert.alert(
         '¡Registro Exitoso!',
-        'Tu cuenta ha sido creada exitosamente. Ya puedes ingresar a la plataforma.'
+        'Tu cuenta fue creada en Firebase Auth y tu perfil quedó guardado en Firestore.'
       );
     } catch (err: any) {
       Alert.alert(

@@ -34,29 +34,45 @@ export const firestoreService = {
    */
   async saveUserProfile(uid: string, user: User): Promise<void> {
     if (!isFirebaseConfigured()) return;
+    const userRef = doc(firestore, USERS_COLLECTION, uid);
+    await setDoc(
+      userRef,
+      {
+        uid,
+        email: user.email,
+        nombre: user.nombre,
+        apellido: user.apellido ?? '',
+        telefono: user.telefono ?? '',
+        departamentoId: user.departamentoId ?? null,
+        departamentoCodigo: user.departamentoCodigo ?? '',
+        departamentoNombre: user.departamentoNombre ?? '',
+        rolCodigo: user.rolCodigo ?? 'AGENTE_SOPORTE',
+        rolNombre: user.rolNombre ?? 'Especialista de Operaciones',
+        permisos: user.permisos || ['TICKET_CREATE', 'TICKET_UPDATE'],
+        ultimoLogin: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  },
+
+  /**
+   * Actualiza únicamente el timestamp de último acceso sin pisar teléfono ni departamento
+   */
+  async updateUserLastLogin(uid: string): Promise<void> {
+    if (!isFirebaseConfigured()) return;
     try {
       const userRef = doc(firestore, USERS_COLLECTION, uid);
       await setDoc(
         userRef,
         {
-          uid,
-          email: user.email,
-          nombre: user.nombre,
-          apellido: user.apellido || '',
-          telefono: user.telefono || '',
-          departamentoId: user.departamentoId || 1,
-          departamentoCodigo: user.departamentoCodigo || 'SOPORTE',
-          departamentoNombre: user.departamentoNombre || 'Soporte Técnico',
-          rolCodigo: user.rolCodigo || 'AGENTE_SOPORTE',
-          rolNombre: user.rolNombre || 'Agente de Soporte',
-          permisos: user.permisos || ['TICKET_CREATE', 'TICKET_UPDATE'],
           ultimoLogin: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
       );
     } catch (err) {
-      console.warn('[Firestore] No se pudo guardar perfil de usuario:', err);
+      console.warn('[Firestore] No se pudo actualizar ultimoLogin:', err);
     }
   },
 

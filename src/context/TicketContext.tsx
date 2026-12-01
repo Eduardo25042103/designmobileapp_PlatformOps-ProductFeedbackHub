@@ -355,17 +355,17 @@ export const TicketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     await initDatabase();
     const current = getTicketById(id);
 
-    if (!isOffline) {
+    if (!isOffline && current?.numericId) {
       try {
         // Intentar actualizar contra Backend REST (preserva demostración de conflicto HTTP 409)
-        const updatedFromBackend = await ticketsApi.updateTicket(id, input);
+        const updatedFromBackend = await ticketsApi.updateTicket(String(current.numericId), input);
         const merged: Ticket = {
           ...updatedFromBackend,
-          localUuid: current?.localUuid || `tk-backend-${updatedFromBackend.id}`,
+          localUuid: current.localUuid || `tk-backend-${updatedFromBackend.id}`,
           adjuntos:
             updatedFromBackend.adjuntos.length > 0
               ? updatedFromBackend.adjuntos
-              : current?.adjuntos || [],
+              : current.adjuntos || [],
           syncedBackend: true,
           syncedFirestore: false,
           pendingAction: 'NONE',
@@ -391,17 +391,35 @@ export const TicketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         if (err.response?.status === 409 || err.message?.includes('409')) {
           throw err;
         }
-        // Si falló red real, caer al modo offline SQLite
+        // Si el backend REST no aceptó el token o no respondió, continuar con SQLite + Firestore
       }
     }
 
-    // Modo Offline: actualizar en SQLite y marcar pendiente para subir cuando regrese internet
+    // Actualización local en SQLite + sincronización inmediata a Firestore si hay conexión
     if (!current) {
       throw new Error('Ticket no encontrado en base de datos local SQLite');
     }
 
+    // Validación de concurrencia local si la versión en SQLite ya avanzó
+    if (input.version !== current.version) {
+      const conflictError: any = new Error(
+        'Conflicto de Concurrencia (HTTP 409): El ticket fue modificado externamente.'
+      );
+      conflictError.response = {
+        status: 409,
+        data: {
+          message: 'Conflicto de concurrencia: La versión actual es más reciente.',
+          serverVersion: current.version,
+        },
+      };
+      throw conflictError;
+    }
+
     const nowStr = new Date().toLocaleString('es-PE');
-    const offlineUpdated: Ticket = {
+    const authorLabel = user
+      ? `${user.nombre} ${user.apellido || ''}`.trim()
+      : 'Usuario Móvil';
+    const localUpdated: Ticket = {
       ...current,
       estado: input.estado || current.estado,
       prioridad: input.prioridad || current.prioridad,
@@ -413,7 +431,7 @@ export const TicketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             {
               id: Date.now(),
               ticketId: current.id,
-              autorNombre: user ? `${user.nombre} (Offline)` : 'Tú (Offline)',
+              autorNombre: isOffline ? `${authorLabel} (Offline)` : authorLabel,
               autorDepartamento: user?.departamentoNombre || 'Operaciones',
               contenido: input.nuevoComentario,
               createdAt: nowStr,
@@ -421,14 +439,27 @@ export const TicketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           ]
         : current.comentarios || [],
       syncedFirestore: false,
-      syncedBackend: false,
+      syncedBackend: current.syncedBackend ?? false,
       pendingAction: current.pendingAction === 'CREATE' ? 'CREATE' : 'UPDATE',
     };
 
-    await upsertLocalTicket(offlineUpdated);
+    await upsertLocalTicket(localUpdated);
+
+    if (!isOffline) {
+      try {
+        const fsId = await firestoreService.syncTicketKeyData(localUpdated, userUid);
+        localUpdated.syncedFirestore = true;
+        localUpdated.firestoreDocId = fsId;
+        localUpdated.pendingAction = 'NONE';
+        await upsertLocalTicket(localUpdated);
+      } catch (fsErr) {
+        console.warn('[Firestore] Pendiente sync de actualización:', fsErr);
+      }
+    }
+
     const stats = await getLocalSyncStats();
-    dispatch({ type: 'UPDATE_TICKET', payload: { ticket: offlineUpdated, stats } });
-    return offlineUpdated;
+    dispatch({ type: 'UPDATE_TICKET', payload: { ticket: localUpdated, stats } });
+    return localUpdated;
   };
 
   /**
@@ -477,8 +508,29 @@ export const TicketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const simulateExternalConflict = async (id: string): Promise<number> => {
-    const newVer = await ticketsApi.simulateExternalConcurrentModification(id);
-    return newVer;
+    const current = getTicketById(id);
+    if (!current) return 2;
+    const bumpedVersion = (current.version || 1) + 1;
+    const updated: Ticket = {
+      ...current,
+      version: bumpedVersion,
+      estado: 'EN_QA',
+      comentarios: [
+        ...(current.comentarios || []),
+        {
+          id: Date.now(),
+          ticketId: current.id,
+          autorNombre: 'Colaborador Remoto (Concurrencia)',
+          autorDepartamento: 'TI & Desarrollo',
+          contenido: `Versión actualizada remotamente a v${bumpedVersion}.`,
+          createdAt: new Date().toLocaleString('es-PE'),
+        },
+      ],
+    };
+    await upsertLocalTicket(updated);
+    const stats = await getLocalSyncStats();
+    dispatch({ type: 'UPDATE_TICKET', payload: { ticket: updated, stats } });
+    return bumpedVersion;
   };
 
   return (

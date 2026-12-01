@@ -65,7 +65,7 @@ export const TicketFormScreen: React.FC = () => {
   const { isOffline } = useNetwork();
 
   const [titulo, setTitulo] = useState('');
-  const [telefono, setTelefono] = useState('+51 987 654 321');
+  const [telefono, setTelefono] = useState('');
   const [categoria, setCategoria] = useState<TicketCategory>('AUTENTICACION');
   const [prioridad, setPrioridad] = useState<TicketPriority>('P1');
   const [descripcion, setDescripcion] = useState('');
@@ -205,7 +205,17 @@ export const TicketFormScreen: React.FC = () => {
         [
           {
             text: 'Ver en Bandeja',
-            onPress: () => navigation.navigate('TicketList', undefined),
+            onPress: () => {
+              // Evitar acumular TicketForm en el historial de navegación
+              const hasTicketListInStack = navigation
+                .getState()
+                .routes.some((r) => r.name === 'TicketList');
+              if (hasTicketListInStack) {
+                navigation.goBack();
+              } else {
+                navigation.replace('TicketList', undefined);
+              }
+            },
           },
         ]
       );

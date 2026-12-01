@@ -10,7 +10,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Search,
@@ -31,6 +31,7 @@ import { TicketCard } from '../components/TicketCard';
 import { ConnectionBanner } from '../components/ConnectionBanner';
 
 type TicketListNavigationProp = NativeStackNavigationProp<AppStackParamList, 'TicketList'>;
+type TicketListRouteProp = RouteProp<AppStackParamList, 'TicketList'>;
 
 interface FilterOption {
   id: 'ALL' | 'P1' | 'P2' | 'EN_DIAGNOSTICO' | 'RESUELTO';
@@ -49,10 +50,24 @@ const FILTER_OPTIONS: FilterOption[] = [
 
 export const TicketListScreen: React.FC = () => {
   const navigation = useNavigation<TicketListNavigationProp>();
+  const route = useRoute<TicketListRouteProp>();
   const { tickets, loading, refreshTickets } = useTickets();
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'P1' | 'P2' | 'EN_DIAGNOSTICO' | 'RESUELTO'>('ALL');
+  const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'P1' | 'P2' | 'EN_DIAGNOSTICO' | 'RESUELTO'>(
+    (route.params?.filterPriority as any) || (route.params?.filterStatus as any) || 'ALL'
+  );
+
+  useEffect(() => {
+    if (route.params?.filterPriority === 'P1' || route.params?.filterPriority === 'P2') {
+      setSelectedFilter(route.params.filterPriority);
+    } else if (
+      route.params?.filterStatus === 'EN_DIAGNOSTICO' ||
+      route.params?.filterStatus === 'RESUELTO'
+    ) {
+      setSelectedFilter(route.params.filterStatus);
+    }
+  }, [route.params?.filterPriority, route.params?.filterStatus]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -94,9 +109,9 @@ export const TicketListScreen: React.FC = () => {
           style={styles.backButton}
           onPress={() => {
             if (navigation.canGoBack()) {
-              navigation.goBack();
+              navigation.popToTop();
             } else {
-              navigation.navigate('Home');
+              navigation.replace('Home');
             }
           }}
         >
@@ -167,7 +182,7 @@ export const TicketListScreen: React.FC = () => {
       ) : (
         <FlatList
           data={filteredTickets}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => item.localUuid || item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -192,7 +207,9 @@ export const TicketListScreen: React.FC = () => {
             <TicketCard
               ticket={item}
               onPress={() =>
-                navigation.navigate('TicketDetail', { ticketId: item.id })
+                navigation.navigate('TicketDetail', {
+                  ticketId: item.localUuid || item.id,
+                })
               }
             />
           )}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { User, LoginCredentials, RegisterData } from '../types/auth';
 import { auth, isFirebaseConfigured } from '../config/firebase';
@@ -26,13 +26,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  // Evita que onAuthStateChanged pise el perfil durante login() o register() antes de guardar en Firestore
+  const authActionInProgressRef = useRef<boolean>(false);
 
   useEffect(() => {
     let unsubscribe: (() => void) | null = null;
 
     const bootstrapAsync = async () => {
       try {
-        // 1. Restaurar sesión cacheada de forma inmediata para arranque rápido / offline
+        // 1. Restaurar sesión cacheada de forma inmediata para soporte offline
         const savedToken = await storage.getToken();
         const savedUser = await storage.getUser();
         if (savedToken && savedUser) {
@@ -43,10 +45,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // 2. Suscribirse al observador oficial de Firebase Authentication
         if (isFirebaseConfigured()) {
           unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+            // Si login() o register() está en curso, esperar a que termine de guardar/leer Firestore
+            if (authActionInProgressRef.current) {
+              return;
+            }
+
             if (fbUser) {
               try {
                 const idToken = await fbUser.getIdToken();
-                const appUser = await buildAppUserFromFirebase(fbUser);
+                const { user: appUser } = await buildAppUserFromFirebase(fbUser);
                 setToken(idToken);
                 setUser(appUser);
                 await storage.saveToken(idToken);
@@ -55,14 +62,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 console.warn('[FirebaseAuth] No se pudo refrescar perfil en vivo:', err);
               }
             } else {
-              // Solo limpiar si no hay sesión demo offline guardada
-              const currentSaved = await storage.getUser();
-              if (!currentSaved || currentSaved.authProvider === 'firebase') {
-                setToken(null);
-                setUser(null);
-                await storage.removeToken();
-                await storage.removeUser();
-              }
+              setToken(null);
+              setUser(null);
+              await storage.removeToken();
+              await storage.removeUser();
             }
             setIsLoading(false);
           });
@@ -83,6 +86,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const login = async (credentials: LoginCredentials) => {
+    authActionInProgressRef.current = true;
     setIsLoading(true);
     try {
       const response = await firebaseAuthService.login(credentials);
@@ -91,11 +95,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       await storage.saveToken(response.token);
       await storage.saveUser(response.user);
     } finally {
+      authActionInProgressRef.current = false;
       setIsLoading(false);
     }
   };
 
   const register = async (data: RegisterData) => {
+    authActionInProgressRef.current = true;
     setIsLoading(true);
     try {
       const response = await firebaseAuthService.register(data);
@@ -104,11 +110,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       await storage.saveToken(response.token);
       await storage.saveUser(response.user);
     } finally {
+      authActionInProgressRef.current = false;
       setIsLoading(false);
     }
   };
 
   const logout = async () => {
+    authActionInProgressRef.current = true;
     setIsLoading(true);
     try {
       await firebaseAuthService.logout();
@@ -117,6 +125,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       await storage.removeToken();
       await storage.removeUser();
     } finally {
+      authActionInProgressRef.current = false;
       setIsLoading(false);
     }
   };
@@ -125,7 +134,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       if (isFirebaseConfigured() && auth.currentUser) {
         const idToken = await auth.currentUser.getIdToken(true);
-        const appUser = await buildAppUserFromFirebase(auth.currentUser);
+        const { user: appUser } = await buildAppUserFromFirebase(auth.currentUser);
         setToken(idToken);
         setUser(appUser);
         await storage.saveToken(idToken);

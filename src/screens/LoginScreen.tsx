@@ -15,17 +15,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useForm, Controller } from 'react-hook-form';
-import { Radio, Zap, Shield, Code, Headset, TrendingUp, Megaphone } from 'lucide-react-native';
+import { Radio } from 'lucide-react-native';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AuthStackParamList } from '../types/navigation';
 import { useAuth } from '../context/AuthContext';
 import { InputText } from '../components/InputText';
 import { Button } from '../components/Button';
-import { DEMO_USERS } from '../api/authApi';
 
 const loginSchema = z.object({
-  email: z.string().email('Introduce un correo corporativo válido'),
+  email: z.string().email('Introduce un correo electrónico válido'),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
 });
 
@@ -36,18 +35,16 @@ export const LoginScreen: React.FC = () => {
   const navigation = useNavigation<LoginNavigationProp>();
   const { login } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [showDemoAccounts, setShowDemoAccounts] = useState(false);
 
   const {
     control,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: 'aldair.cahuana@tunegocio.pe',
-      password: 'password123',
+      email: '',
+      password: '',
     },
   });
 
@@ -63,12 +60,6 @@ export const LoginScreen: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const selectDemoUser = (userKey: keyof typeof DEMO_USERS) => {
-    const demo = DEMO_USERS[userKey];
-    setValue('email', demo.email);
-    setValue('password', 'password123');
   };
 
   return (
@@ -99,7 +90,7 @@ export const LoginScreen: React.FC = () => {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Iniciar Sesión</Text>
               <Text style={styles.cardSubtitle}>
-                Ingresa tus credenciales para acceder a la plataforma
+                Ingresa tus credenciales registradas en Firebase
               </Text>
 
               <Controller
@@ -107,7 +98,7 @@ export const LoginScreen: React.FC = () => {
                 name="email"
                 render={({ field: { onChange, onBlur, value } }) => (
                   <InputText
-                    label="Correo Corporativo"
+                    label="Correo Electrónico"
                     placeholder="usuario@tunegocio.pe"
                     keyboardType="email-address"
                     autoCapitalize="none"
@@ -141,63 +132,6 @@ export const LoginScreen: React.FC = () => {
                 loading={loading}
                 style={{ marginTop: 8 }}
               />
-
-              {/* Demo Helper Button */}
-              <TouchableOpacity
-                style={styles.toggleDemoBtn}
-                onPress={() => setShowDemoAccounts(!showDemoAccounts)}
-                activeOpacity={0.7}
-              >
-                <Zap color="#F59E0B" size={14} />
-                <Text style={styles.toggleDemoText}>
-                  {showDemoAccounts ? 'Ocultar cuentas de prueba' : 'Cuentas de prueba rápidas'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Demo Accounts List */}
-              {showDemoAccounts && (
-                <View style={styles.demoAccountsBox}>
-                  <TouchableOpacity
-                    style={styles.demoItem}
-                    onPress={() => selectDemoUser('dev')}
-                  >
-                    <Code size={14} color="#818CF8" />
-                    <Text style={styles.demoText}>Aldair Cahuana (TI / Desarrollo)</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.demoItem}
-                    onPress={() => selectDemoUser('soporte')}
-                  >
-                    <Headset size={14} color="#10B981" />
-                    <Text style={styles.demoText}>Henry Monroy (Soporte Técnico)</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.demoItem}
-                    onPress={() => selectDemoUser('ventas')}
-                  >
-                    <TrendingUp size={14} color="#F59E0B" />
-                    <Text style={styles.demoText}>Josue Morales (Ventas Corporativas)</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.demoItem}
-                    onPress={() => selectDemoUser('marketing')}
-                  >
-                    <Megaphone size={14} color="#EC4899" />
-                    <Text style={styles.demoText}>Eduardo Sánchez (Marketing & Producto)</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.demoItem}
-                    onPress={() => selectDemoUser('admin')}
-                  >
-                    <Shield size={14} color="#EF4444" />
-                    <Text style={styles.demoText}>Administrador General</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
             </View>
 
             {/* Register Link */}
@@ -268,39 +202,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#94A3B8',
     marginBottom: 16,
-  },
-  toggleDemoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 14,
-    paddingVertical: 8,
-  },
-  toggleDemoText: {
-    color: '#F59E0B',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  demoAccountsBox: {
-    marginTop: 8,
-    padding: 10,
-    backgroundColor: '#0F172A',
-    borderRadius: 8,
-    gap: 6,
-  },
-  demoItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    backgroundColor: '#1E293B',
-  },
-  demoText: {
-    color: '#E2E8F0',
-    fontSize: 12,
   },
   footer: {
     flexDirection: 'row',

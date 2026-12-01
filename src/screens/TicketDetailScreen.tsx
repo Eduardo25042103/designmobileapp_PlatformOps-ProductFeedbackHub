@@ -74,7 +74,7 @@ export const TicketDetailScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const updated = await updateTicket(ticket.id, {
+      const updated = await updateTicket(ticket.localUuid || ticket.id, {
         estado: selectedStatus || ticket.estado,
         version: ticket.version,
         nuevoComentario: newComment.trim() || undefined,
@@ -113,7 +113,7 @@ export const TicketDetailScreen: React.FC = () => {
           onPress: async () => {
             setDeleting(true);
             try {
-              await deleteTicket(ticket.id);
+              await deleteTicket(ticket.localUuid || ticket.id);
               Alert.alert('Incidencia Eliminada', `El ticket ${ticket.codigo} ha sido eliminado.`);
               navigation.goBack();
             } catch (err: any) {
@@ -130,7 +130,7 @@ export const TicketDetailScreen: React.FC = () => {
   // Simulación para fines académicos: Otro usuario modifica el ticket remotamente
   const handleSimulateExternalConflict = async () => {
     if (!ticket) return;
-    const newServerVer = await simulateExternalConflict(ticket.id);
+    const newServerVer = await simulateExternalConflict(ticket.localUuid || ticket.id);
     Alert.alert(
       'Simulación Ejecutada',
       `Otro desarrollador acaba de guardar cambios en este ticket desde otro equipo.\n\n` +

@@ -118,6 +118,12 @@ export const ProfileScreen: React.FC = () => {
               </Text>
             </View>
             <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>Teléfono:</Text>
+              <Text style={styles.metaValue}>
+                {user?.telefono || 'No registrado'}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Departamento:</Text>
               <Text style={styles.metaValue}>
                 {user?.departamentoNombre || user?.departamento || 'TI & Operaciones'}

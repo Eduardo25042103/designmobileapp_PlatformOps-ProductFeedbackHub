@@ -67,6 +67,8 @@ export interface RegisterData {
   telefono?: string;
   departamento: string;
   departamentoId?: number;
+  departamentoCodigo?: string;
+  departamentoNombre?: string;
 }
 
 export interface AuthResponse {

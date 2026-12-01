@@ -21,7 +21,10 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -38,6 +41,11 @@
           "cameraPermission": "Permite fotografiar errores de pantalla o comprobantes con tu cámara."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "582b4f62-5bb3-4525-b7ad-a5664502eb55"
+      }
+    }
   }
 }
